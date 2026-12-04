@@ -43,6 +43,10 @@ macOS may require approval in Privacy & Security for an app downloaded from the 
 
 Only tested on MacBook Air M4. That is not bad! But there is a lot of work… A complete playthrough has not been validated.
 
+## Known issues
+
+• In the second chapter Drowned Sailor sometimes loses transparency in the dark ominous shadow stage.
+
 ## Build from source
 
 Developer setup and build instructions are in [docs/BUILDING.md](docs/BUILDING.md). The release launcher includes an offline build kit. Rebuilding the runtime is only needed when developing the app or changing its dependencies.
