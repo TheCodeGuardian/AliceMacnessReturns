@@ -23,7 +23,7 @@ On first launch, the user selects an extracted game and a separate data folder. 
 
 ## How to Play
 
-1. Download `AliceMacnessReturns-0.1.a.zip` from [Releases](https://github.com/TheCodeGuardian/AliceMacnessReturns/releases).
+1. Download `AliceMacnessReturns-0.2.a.zip` from [Releases](https://github.com/TheCodeGuardian/AliceMacnessReturns/releases).
 2. Extract the app and place it in a writable location such as Applications.
 3. Launch the app.
 4. Complete setup with the wizard.
@@ -38,6 +38,7 @@ macOS may require approval in Privacy & Security for an app downloaded from the 
 - Settings menu (V-Sync, mute, macOS notifications, fullscreen).
 - macOS Game Mode support.
 - macOS notifications for achievements and menu events.
+- [Experemental] Remapping buttons settings and using a mouse
 
 ## Tests
 
