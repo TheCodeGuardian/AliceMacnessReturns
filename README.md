@@ -38,7 +38,7 @@ macOS may require approval in Privacy & Security for an app downloaded from the 
 - Settings menu (V-Sync, mute, macOS notifications, fullscreen).
 - macOS Game Mode support.
 - macOS notifications for achievements and menu events.
-- [Experemental] Remapping buttons settings and using a mouse
+- [Experimental] Remapping buttons settings and using a mouse
 
 ## Tests
 
