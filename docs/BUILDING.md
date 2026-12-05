@@ -14,7 +14,7 @@ bash scripts/build-sdk.sh
 bash scripts/build.sh
 ```
 
-The output is `build/launcher/app/alice.app`. This launcher contains no translated game code. For a self-contained distributable app with the offline compiler kit, run:
+The output is `build/launcher/app/Alice: Madness Returns.app`. This launcher contains no translated game code. For a self-contained distributable app with the offline compiler kit, run:
 
 ```sh
 bash scripts/build-release.sh
@@ -24,7 +24,7 @@ Publication outputs are under `build/publication`:
 
 - `repository/`: the public project source.
 - `packages/AliceMacnessReturns.app`: the ready-to-distribute app.
-- `releases/0.1.a/`: app ZIP, project source, dependency source and checksums.
+- `releases/0.2.a/`: app ZIP, project source, dependency source and checksums.
 
 The app asks for the user's extracted Xbox 360 game and a separate data directory. Apple Command Line Tools must already be installed. First launch generates and compiles game code locally; later launches reuse the completed build. Build files are stored in `<data>/local-build/<revision>/`, outside the signed app. The game folder is read without copying or modifying it.
 
@@ -39,7 +39,7 @@ bash scripts/build-game.sh "/absolute/path/to/your/extracted/game"
 bash scripts/run-game.sh
 ```
 
-This validates the executable, generates code and builds `build/game/alice.app`. This locally generated app contains translated game code and is not the game-free release app. `JOBS=3` limits parallel compilation.
+This validates the executable, generates code and builds `build/game/AliceMacnessReturns.app`. This locally generated app contains translated game code and is not the game-free release app. `JOBS=3` limits parallel compilation.
 
 ## Dependencies and rebuilding the runtime
 

@@ -9,13 +9,13 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGE = ROOT / "build/publication"
+STAGE = Path(os.environ.get("ALICE_PUBLICATION_DIR", str(ROOT / "build/publication"))).resolve()
 REPO = STAGE / "repository"
-RELEASE = STAGE / "releases/0.1.a"
+RELEASE = STAGE / "releases/0.2.a"
 APP = STAGE / "packages/AliceMacnessReturns.app"
 SOURCES = STAGE / "packages/dependencies-source"
 EXCLUDED = {".git", "out", "__pycache__", ".DS_Store", ".codex", ".agents"}
-GAME_EXT = {".iso", ".xex", ".upk", ".xxx", ".bik", ".xma", ".svod", ".xvd", ".gpd"}
+GAME_EXT = {".iso", ".xex", ".upk", ".xxx", ".bik", ".xma", ".svod", ".xvd", ".gpd", ".sav", ".stfs", ".xcp"}
 
 
 def copy(source, destination):
@@ -59,6 +59,12 @@ def audit(directory):
             raise RuntimeError(f"Game or user data found: {file}")
         if file.name.startswith(("alice_recomp.", "alice_register.", "alice_init.")):
             raise RuntimeError(f"Translated game source found: {file}")
+        # Check file signatures as well as names; renaming an XEX or package
+        # must not bypass the publication filter.
+        with file.open("rb") as stream:
+            header = stream.read(4)
+        if header in {b"XEX1", b"XEX2", b"CON ", b"LIVE", b"PIRS", b"BIKb", b"BIKd", b"BIKf", b"BIKg", b"BIKh", b"BIKi", b"BIKj", b"BIKk", b"\xc1\x83\x2a\x9e", b"\x9e\x2a\x83\xc1"}:
+            raise RuntimeError(f"Game container signature found: {file}")
         count += 1
         total += file.stat().st_size
     return {"files": count, "bytes": total}
@@ -98,7 +104,7 @@ def main():
     manifest = {str(file.relative_to(SOURCES)): hash_file(file) for file in sorted(SOURCES.rglob("*"))
                 if file.is_file() and file.name != "SOURCE_MANIFEST.json"}
     (SOURCES / "SOURCE_MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    executable = APP / "Contents/MacOS/alice"
+    executable = APP / "Contents/MacOS/Alice: Madness Returns"
     symbols = subprocess.check_output(["nm", "-g", str(executable)], text=True)
     if "PPCImageConfig" in symbols or "sub_82" in symbols:
         raise RuntimeError("The release executable contains translated game symbols")
@@ -111,26 +117,37 @@ def main():
             if str(Path.home()).encode() in data or (b"/var/" + b"folders/") in data or (b"-----BEGIN " + b"OPENSSH PRIVATE KEY-----") in data:
                 raise RuntimeError(f"Private development data: {file}")
     RELEASE.mkdir(parents=True, exist_ok=True)
-    notes = """# AliceMacnessReturns 0.1.a
+    notes = """# AliceMacnessReturns 0.2.a
 
 An unofficial native port of Alice: Madness Returns for Apple Silicon based on the Xbox 360 game
 
-Experimental alpha for Apple Silicon / macOS 27. Includes a native setup wizard, Settings, a local Xbox achievement browser, macOS notifications, window resize fixes, SDL3 and a Vulkan/MoltenVK runtime. Graphics and performance remain under development.
+Experimental alpha for Apple Silicon / macOS 27. Graphics and performance remain under development. A complete playthrough has not been validated.
+
+## Changes in 0.2.a
+
+- Full-content game window with hidden title and traffic lights shown near the upper-left corner.
+- Keyboard and mouse bindings with readable controller button names; mouse camera control is experimental.
+- Command + F + left click releases the mouse; click the game again to recapture it.
+- Optional skipping of EA, Spicy Horse and Unreal startup movies.
+- Manual unlock buttons for American McGee's Alice achievements, identified from metadata in the user's game.
+- Alice: Madness Returns is used as the user-visible application and process name.
+
+The native setup wizard, Settings, local Xbox achievement browser, macOS notifications and Game Mode support are included.
 
 The .app contains no original game files and no precompiled translated Alice code. You must supply your own extracted Xbox 360 game (media 0B4C7F8F, version 7) and Apple Command Line Tools. First launch compiles locally; subsequent launches reuse the result. No game files are downloaded. ISO files are not directly supported by the wizard.
 
 The app is ad hoc signed, not notarized. The matching project source and dependency source archives are included. See the README and third-party notices before redistribution. Nothing has been uploaded to GitHub by this packaging process.
 """
     (RELEASE / "RELEASE_NOTES.md").write_text(notes)
-    source_archive(REPO, RELEASE / "AliceMacnessReturns-0.1.a-source.tar.gz")
-    source_archive(SOURCES, RELEASE / "AliceMacnessReturns-0.1.a-dependencies-source.tar.gz")
-    subprocess.run(["ditto", "-c", "-k", "--keepParent", "--norsrc", str(APP), str(RELEASE / "AliceMacnessReturns-0.1.a.zip")], check=True)
+    source_archive(REPO, RELEASE / "AliceMacnessReturns-0.2.a-source.tar.gz")
+    source_archive(SOURCES, RELEASE / "AliceMacnessReturns-0.2.a-dependencies-source.tar.gz")
+    subprocess.run(["ditto", "-c", "-k", "--keepParent", "--norsrc", str(APP), str(RELEASE / "AliceMacnessReturns-0.2.a.zip")], check=True)
     checksums = []
     for file in sorted(RELEASE.iterdir()):
         if file.name != "SHA256SUMS" and file.is_file():
             checksums.append(f"{hash_file(file)}  {file.name}")
     (RELEASE / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
-    report = """# Publication audit — 0.1.a
+    report = """# Publication audit — 0.2.a
 
 Prepared from an explicit source allowlist; no Git history was copied.
 

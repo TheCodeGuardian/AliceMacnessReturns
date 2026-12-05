@@ -6,6 +6,8 @@
 #include <rex/rex_app.h>
 #include <rex/runtime.h>
 #include <atomic>
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 
 REXCVAR_DEFINE_STRING(alice_settings_file, "", "ALICE", "Location of macOS launcher settings")
@@ -106,6 +108,18 @@ bool LoadSettings(Settings& settings, std::string& error) {
     loaded.fullscreen = [json[@"fullscreen"] boolValue];
     loaded.vsync = [json[@"vsync"] boolValue];
     loaded.mute = [json[@"mute"] boolValue];
+    if ([json[@"mouse_sensitivity"] isKindOfClass:NSNumber.class]) {
+      double value = [json[@"mouse_sensitivity"] doubleValue];
+      if (std::isfinite(value)) loaded.mouse_sensitivity = std::clamp(value, 0.1, 10.0);
+    }
+    loaded.skip_startup_movies = [json[@"skip_startup_movies"] isKindOfClass:NSNumber.class] &&
+        [json[@"skip_startup_movies"] boolValue];
+    loaded.mouse_camera = [json[@"mouse_camera"] boolValue];
+    if ([json[@"bindings"] isKindOfClass:NSDictionary.class]) {
+      for (NSString* key in json[@"bindings"])
+        if ([json[@"bindings"][key] isKindOfClass:NSString.class])
+          loaded.bindings[key.UTF8String] = [json[@"bindings"][key] UTF8String];
+    }
     loaded.notifications = [json[@"notifications"] boolValue];
     settings = std::move(loaded);
     return true;
@@ -169,10 +183,13 @@ bool SaveSettings(const Settings& settings, std::string& error) {
       error = e.localizedDescription.UTF8String; return false;
     }
     [fm removeItemAtPath:probe error:nil];
+    NSMutableDictionary* bindings = [NSMutableDictionary dictionary];
+    for (const auto& [key, value] : settings.bindings)
+      bindings[[NSString stringWithUTF8String:key.c_str()]] = [NSString stringWithUTF8String:value.c_str()];
     NSDictionary* json = @{@"version": @1, @"game_directory": String(settings.game_directory),
         @"storage_directory": String(settings.storage_directory), @"fullscreen": @(settings.fullscreen),
         @"copy_user_data_from": String(settings.copy_user_data_from),
-        @"vsync": @(settings.vsync), @"mute": @(settings.mute), @"notifications": @(settings.notifications)};
+        @"skip_startup_movies": @(settings.skip_startup_movies), @"mouse_sensitivity": @(settings.mouse_sensitivity), @"bindings": bindings, @"mouse_camera": @(settings.mouse_camera), @"vsync": @(settings.vsync), @"mute": @(settings.mute), @"notifications": @(settings.notifications)};
     NSData* data = [NSJSONSerialization dataWithJSONObject:json options:NSJSONWritingPrettyPrinted error:&e];
     if (!data || ![data writeToFile:String(SettingsFile()) options:NSDataWritingAtomic error:&e]) {
       error = e.localizedDescription.UTF8String; return false;
@@ -215,6 +232,11 @@ bool CopyUserData(const std::filesystem::path& from, const std::filesystem::path
 const Settings& CurrentSettings() { return current; }
 void CommitSettings(const Settings& settings) {
   current = settings;
+  rex::cvar::SetFlagByName("mnk_mode", "true");
+  rex::cvar::SetFlagByName("mnk_mouse", settings.mouse_camera ? "true" : "false");
+  for (const auto& [key, value] : settings.bindings)
+    rex::cvar::SetFlagByName("keybind_" + key, value);
+  rex::cvar::SetFlagByName("mnk_sensitivity", std::to_string(settings.mouse_sensitivity));
   notifications.store(settings.notifications);
 }
 bool AchievementNotificationsEnabled() { return notifications.load(); }
@@ -254,7 +276,12 @@ void ConfigurePaths(rex::PathConfig& paths) {
 }
 
 std::string RuntimeDefaults() {
-  return "log_file = " + Quote((active_storage / "alice.log").string()) + "\n" +
+  std::string input = "mnk_mode = true\nmnk_mouse = " + std::string(current.mouse_camera ? "true\n" : "false\n");
+  input += "cl = " + Quote(current.skip_startup_movies ? "-nostartupmovies" : "") + "\n";
+  input += "mnk_sensitivity = " + std::to_string(current.mouse_sensitivity) + "\n";
+  for (const auto& [key, value] : current.bindings)
+    input += "keybind_" + key + " = " + Quote(value) + "\n";
+  return input + "log_file = " + Quote((active_storage / "alice.log").string()) + "\n" +
       "vfs_path_index = " + Quote((active_storage / "cache/vfs_index_game_root.bin").string()) + "\n" +
       "fullscreen = " + (current.fullscreen ? "true\n" : "false\n") +
       "audio_mute = " + (current.mute ? "true\n" : "false\n") +

@@ -13,7 +13,7 @@
 class AliceDesktopExit : public rex::ui::WindowedApp {
  public:
   AliceDesktopExit(rex::ui::WindowedAppContext& ctx, bool success)
-      : WindowedApp(ctx, "alice"), success_(success) {}
+      : WindowedApp(ctx, "Alice: Madness Returns"), success_(success) {}
   bool OnInitialize() override {
     app_context().RequestDeferredQuit();
     return success_;
@@ -25,7 +25,7 @@ class AliceDesktopExit : public rex::ui::WindowedApp {
 class AliceApp : public rex::ReXApp {
  public:
   explicit AliceApp(rex::ui::WindowedAppContext& context)
-      : rex::ReXApp(context, "alice", PPCImageConfig) {}
+      : rex::ReXApp(context, "Alice: Madness Returns", PPCImageConfig) {}
   static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& ctx) {
     // The SDL desktop entry point initializes Cocoa before calling the creator.
     // Complete setup before ReXApp constructs logging or the GPU/runtime.

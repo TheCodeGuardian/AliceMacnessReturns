@@ -48,7 +48,7 @@ endif()
 
 set_target_properties(alice PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in"
-    OUTPUT_NAME alice)
+    OUTPUT_NAME "Alice: Madness Returns")
 
 get_filename_component(ALICE_PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 target_compile_definitions(alice PRIVATE ALICE_PROJECT_ROOT="${ALICE_PROJECT_ROOT}")

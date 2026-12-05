@@ -102,10 +102,11 @@ bool BuildAndLaunchGame() {
     NSString* work = [base stringByAppendingPathComponent:[revision stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]];
     NSString* source = [work stringByAppendingPathComponent:@"source/app"];
     NSString* build = [work stringByAppendingPathComponent:@"build"];
-    NSString* app = [build stringByAppendingPathComponent:@"alice.app"];
+    NSString* generatedApp = [build stringByAppendingPathComponent:@"Alice: Madness Returns.app"];
+    NSString* app = [build stringByAppendingPathComponent:@"AliceMacnessReturns.app"];
     NSString* stamp = [work stringByAppendingPathComponent:@"complete.txt"];
     NSString* saved = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:nil];
-    BOOL ready = [saved isEqual:revision] && [fm isExecutableFileAtPath:[app stringByAppendingPathComponent:@"Contents/MacOS/alice"]];
+    BOOL ready = [saved isEqual:revision] && [fm isExecutableFileAtPath:[app stringByAppendingPathComponent:@"Contents/MacOS/Alice: Madness Returns"]];
     if (!ready) {
       AliceLocalBuilder* runner = [AliceLocalBuilder new];
       runner.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 700, 370)
@@ -159,6 +160,9 @@ bool BuildAndLaunchGame() {
           if (ok) ok = [runner run:[sdk stringByAppendingPathComponent:@"bin/rexglue"] arguments:@[@"codegen", @"alice_manifest.toml"] directory:source];
           if (ok) ok = [runner run:cmake arguments:@[@"-S", source, @"-B", build, @"-G", @"Ninja", @"-DCMAKE_BUILD_TYPE=Release", @"-DCMAKE_OSX_ARCHITECTURES=arm64", @"-DCMAKE_C_COMPILER=/usr/bin/clang", @"-DCMAKE_CXX_COMPILER=/usr/bin/clang++", @"-DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++", [@"-DCMAKE_PREFIX_PATH=" stringByAppendingString:sdk], [@"-DCMAKE_MAKE_PROGRAM=" stringByAppendingString:[kit stringByAppendingPathComponent:@"tools/bin/ninja"]], @"-DALICE_DEVELOPMENT_BUILD=OFF", @"-DALICE_LAUNCHER_ONLY=OFF", @"-DREXGLUE_ENABLE_TRACY=OFF"] directory:work];
           if (ok) ok = [runner run:cmake arguments:@[@"--build", build, @"--target", @"alice", @"--parallel", @"3"] directory:work];
+          // Vulkan driver search paths use ':' as a list separator. Keep the
+          // runtime bundle path free of colons while retaining the display name.
+          if (ok && !runner.cancelled) ok = [runner run:@"/usr/bin/ditto" arguments:@[generatedApp, app] directory:work];
           if (ok) ok = [runner run:@"/usr/bin/codesign" arguments:@[@"--verify", @"--deep", @"--strict", app] directory:work];
           if (ok && !runner.cancelled) ok = [revision writeToFile:stamp atomically:YES encoding:NSUTF8StringEncoding error:&error];
           runner.success = ok && !runner.cancelled;
@@ -173,7 +177,7 @@ bool BuildAndLaunchGame() {
         if (!runner.cancelled && !REXCVAR_GET(alice_build_only)) {
           NSAlert* alert = [NSAlert new];
           alert.messageText = L(@"Не удалось собрать игру", @"The game could not be built");
-          alert.informativeText = [NSString stringWithFormat:@"%@\n\n%@\n\n%@", L(@"Нужны инструменты командной строки Xcode. Файлы игры сохранены. Подробности в журнале:", @"Xcode Command Line Tools are required. Your game files are preserved. See the build log:"), runner.logPath, runner.failure ?: @""];
+          alert.informativeText = [NSString stringWithFormat:@"%@\n\n%@\n\n%@", L(@"Сборка остановилась из-за ошибки. Файлы игры сохранены. Подробности в журнале:", @"The build stopped because of an error. Your game files are preserved. See the build log:"), runner.logPath, runner.failure ?: @""];
           [alert runModal];
         }
         std::fprintf(stderr, "Local build failed. Log: %s\n", runner.logPath.UTF8String);

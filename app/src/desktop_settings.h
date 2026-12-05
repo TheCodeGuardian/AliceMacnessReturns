@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <string>
+#include <map>
 namespace rex { struct PathConfig; class Runtime; }
 namespace rex::system { class AchievementManager; }
 namespace alice::desktop {
@@ -8,6 +9,10 @@ struct Settings {
   std::filesystem::path game_directory;
   std::filesystem::path storage_directory;
   std::filesystem::path copy_user_data_from;
+  bool mouse_camera = false;
+  double mouse_sensitivity = 4.0;
+  std::map<std::string, std::string> bindings;
+  bool skip_startup_movies = false;
   bool fullscreen = false;
   bool vsync = true;
   bool mute = false;

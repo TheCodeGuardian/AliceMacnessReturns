@@ -82,3 +82,41 @@
 "American McGee's Alice для Xbox 360 невозможен для запуска. Разработка в этом направлении не ведётся" = "American McGee's Alice for Xbox 360 cannot be launched. No development is planned in this direction.";
 "Функция не поддерживается" = "Feature not supported";
 "Downloadable Content недоступен в версии для macOS." = "Downloadable Content is unavailable in the macOS version.";
+
+"Движение мыши вместо правого стика\n(экспериментальная функция)" = "Use mouse movement for the right stick\n(experimental feature)";
+"Управление…" = "Controls…";
+"Управление" = "Controls";
+"Готово" = "Done";
+
+"Клавиши: W, Space, Return; мышь: LMB, RMB, MMB. Несколько: Q,I. Изменения сохраняются вместе с настройками." = "Keys: W, Space, Return; mouse: LMB, RMB, MMB. Alternatives: Q,I. Changes are saved with Settings.";
+
+"Чувствительность мыши" = "Mouse sensitivity";
+
+"Пропускать начальные ролики (EA, Spicy Horse, Unreal)" = "Skip startup movies (EA, Spicy Horse, Unreal)";
+"Применяется со следующего запуска игры." = "Takes effect the next time the game starts.";
+
+"Разблокировать" = "Unlock";
+"Кнопка A" = "A button";
+"Кнопка B" = "B button";
+"Кнопка X" = "X button";
+"Кнопка Y" = "Y button";
+"Левый триггер (LT)" = "Left trigger (LT)";
+"Правый триггер (RT)" = "Right trigger (RT)";
+"Левый бампер (LB)" = "Left bumper (LB)";
+"Правый бампер (RB)" = "Right bumper (RB)";
+"Нажатие левого стика" = "Left stick click";
+"Нажатие правого стика" = "Right stick click";
+"Кнопка Back" = "Back button";
+"Кнопка Start" = "Start button";
+"Левый стик: вверх" = "Left stick: up";
+"Левый стик: вниз" = "Left stick: down";
+"Левый стик: влево" = "Left stick: left";
+"Левый стик: вправо" = "Left stick: right";
+"Правый стик: вверх" = "Right stick: up";
+"Правый стик: вниз" = "Right stick: down";
+"Правый стик: влево" = "Right stick: left";
+"Правый стик: вправо" = "Right stick: right";
+"Крестовина: вверх" = "D-pad: up";
+"Крестовина: вниз" = "D-pad: down";
+"Крестовина: влево" = "D-pad: left";
+"Крестовина: вправо" = "D-pad: right";

@@ -5,7 +5,7 @@
 class AliceLauncher final : public rex::ui::WindowedApp {
  public:
   AliceLauncher(rex::ui::WindowedAppContext& context, bool success)
-      : WindowedApp(context, "alice"), success_(success) {}
+      : WindowedApp(context, "Alice: Madness Returns"), success_(success) {}
   static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& context) {
     bool test = alice::desktop::SelfTestsRequested();
     bool success = alice::desktop::Prepare();

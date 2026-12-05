@@ -38,6 +38,74 @@ namespace {
 NSString* Text(const std::string& value) {
   return [NSString stringWithUTF8String:value.c_str()] ?: @"";
 }
+bool IsGameWindow(NSWindow* window) {
+  return window && [window.title isEqual:@"Alice: Madness Returns"];
+}
+bool OverWindowControls(NSWindow* window) {
+  const NSRect frame = window.frame;
+  return NSPointInRect(NSEvent.mouseLocation,
+      NSMakeRect(NSMinX(frame), NSMaxY(frame) - 44, 100, 44));
+}
+void ApplyGameWindowStyle() {
+  // Configure the native frame synchronously, before the guest starts drawing.
+  // Avoid changing content geometry from a timer while the guest is drawing.
+  for (NSWindow* window in NSApp.windows) {
+    if (!IsGameWindow(window)) continue;
+    if (!(window.styleMask & NSWindowStyleMaskFullSizeContentView)) {
+      window.styleMask |= NSWindowStyleMaskFullSizeContentView;
+      window.titleVisibility = NSWindowTitleHidden;
+      window.titlebarAppearsTransparent = YES;
+      window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+      window.movableByWindowBackground = NO;
+      window.acceptsMouseMovedEvents = YES;
+
+    }
+  }
+}
+void InstallGamePresentation() {
+  ApplyGameWindowStyle();
+  static NSTimer* timer;
+  static id inputMonitor;
+  if (!timer) {
+    timer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer*) {
+      for (NSWindow* window in NSApp.windows) {
+        if (!IsGameWindow(window)) continue;
+        BOOL hover = OverWindowControls(window);
+        for (NSNumber* kind in @[@(NSWindowCloseButton), @(NSWindowMiniaturizeButton), @(NSWindowZoomButton)])
+          [window standardWindowButton:(NSWindowButton)kind.integerValue].hidden = !hover;
+      }
+    }];
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+  }
+  if (!inputMonitor) {
+    inputMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:
+        NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskLeftMouseDown | NSEventMaskFlagsChanged
+        handler:^NSEvent*(NSEvent* event) {
+      static BOOL fHeld = NO;
+      static BOOL released = NO;
+      if (!IsGameWindow(NSApp.keyWindow)) { fHeld = NO; return event; }
+      if (event.type == NSEventTypeKeyDown && event.keyCode == 3) {
+        fHeld = YES;
+        if (event.modifierFlags & NSEventModifierFlagCommand) return nil;
+      }
+      if (event.type == NSEventTypeKeyUp && event.keyCode == 3) fHeld = NO;
+      if (event.type == NSEventTypeLeftMouseDown) {
+        if (fHeld && (event.modifierFlags & NSEventModifierFlagCommand)) {
+          rex::cvar::SetFlagByName("mnk_mouse", "false");
+          released = YES;
+          return nil;
+        }
+        if (released && OverWindowControls(NSApp.keyWindow)) return event;
+        if (released) {
+          released = NO;
+          rex::cvar::SetFlagByName("mnk_mouse", alice::desktop::CurrentSettings().mouse_camera ? "true" : "false");
+          return nil;
+        }
+      }
+      return event;
+    }];
+  }
+}
 NSTextField* Label(NSString* text, NSRect frame, CGFloat size = 13, BOOL secondary = NO) {
   NSTextField* label = [NSTextField wrappingLabelWithString:text];
   label.frame = frame;
@@ -74,6 +142,10 @@ NSWindow* Window(NSString* title, CGFloat width, CGFloat height, BOOL resize = N
   Settings original_;
   Settings result_;
 }
+@property(strong) NSButton* mouseCamera;
+@property(strong) NSButton* skipStartupMovies;
+@property(strong) NSSlider* mouseSensitivity;
+@property(strong) NSMutableDictionary<NSString*, NSTextField*>* bindingFields;
 @property BOOL wizard;
 @property BOOL accepted;
 @property NSInteger step;
@@ -146,18 +218,26 @@ NSWindow* Window(NSString* title, CGFloat width, CGFloat height, BOOL resize = N
   [files addSubview:Label(L(@"Исходные файлы останутся на месте. Существующие сохранения в новой папке не перезаписываются."), NSMakeRect(0, 15, 612, 45), 12, YES)];
 
   NSView* options = pages[2];
-  self.fullscreen = Check(L(@"Запускать в полноэкранном режиме"), NSMakeRect(0, 298, 610, 28), settings.fullscreen);
-  self.vsync = Check(L(@"Вертикальная синхронизация"), NSMakeRect(0, 246, 610, 28), settings.vsync);
-  self.mute = Check(L(@"Выключить звук"), NSMakeRect(0, 194, 610, 28), settings.mute);
-  self.notifications = Check(L(@"Системные уведомления о достижениях"), NSMakeRect(0, 142, 610, 28), settings.notifications);
+  self.fullscreen = Check(L(@"Запускать в полноэкранном режиме"), NSMakeRect(0, 310, 610, 28), settings.fullscreen);
+  self.vsync = Check(L(@"Вертикальная синхронизация"), NSMakeRect(0, 268, 610, 28), settings.vsync);
+  self.mute = Check(L(@"Выключить звук"), NSMakeRect(0, 226, 610, 28), settings.mute);
+  self.notifications = Check(L(@"Системные уведомления о достижениях"), NSMakeRect(0, 184, 610, 28), settings.notifications);
   for (NSButton* control in @[self.fullscreen, self.vsync, self.mute, self.notifications]) [options addSubview:control];
   [options addSubview:Label(wizard ?
       L(@"Уведомления также должны быть разрешены в настройках macOS. Обзор достижений доступен через меню «Игра» и F7.") :
       L(@"Звук и уведомления изменятся сразу. Папки, полноэкранный запуск и синхронизация — после перезапуска игры."),
-      NSMakeRect(0, 45, 612, 66), 13, YES)];
+      NSMakeRect(0, 40, 612, 50), 13, YES)];
   NSTextField* configLocation = Label(L(@"Выбор папок сохраняется в настройках приложения."), NSMakeRect(0, 6, 612, 30), 12, YES);
   configLocation.toolTip = Text(alice::desktop::SettingsFile().string());
   [options addSubview:configLocation];
+
+  self.skipStartupMovies = Check(L(@"Пропускать начальные ролики (EA, Spicy Horse, Unreal)"), NSMakeRect(0, 142, 610, 28), settings.skip_startup_movies);
+  self.skipStartupMovies.toolTip = L(@"Применяется со следующего запуска игры.");
+  [options addSubview:self.skipStartupMovies];
+  self.mouseCamera = Check(L(@"Движение мыши вместо правого стика\n(экспериментальная функция)"), NSMakeRect(0, 98, 390, 40), settings.mouse_camera);
+  self.mouseCamera.cell.wraps = YES;
+  [options addSubview:self.mouseCamera];
+  [options addSubview:Button(L(@"Управление…"), NSMakeRect(400, 100, 200, 32), self, @selector(controls:))];
 
   self.errorLabel = Label(reason ?: @"", NSMakeRect(28, 70, 624, 54), 12);
   self.errorLabel.textColor = NSColor.systemRedColor;
@@ -201,7 +281,9 @@ NSWindow* Window(NSString* title, CGFloat width, CGFloat height, BOOL resize = N
 - (void)chooseGame:(id)sender { [self choosePath:self.gamePath title:L(@"Папка извлечённой игры Xbox 360") create:NO]; }
 - (void)chooseStorage:(id)sender { [self choosePath:self.storagePath title:L(@"Где хранить данные Alice") create:YES]; }
 - (Settings)readSettings {
-  Settings result;
+  Settings result = result_;
+  result.skip_startup_movies = self.skipStartupMovies.state == NSControlStateValueOn;
+  result.mouse_camera = self.mouseCamera.state == NSControlStateValueOn;
   result.game_directory = self.gamePath.stringValue.stringByExpandingTildeInPath.UTF8String;
   result.storage_directory = self.storagePath.stringValue.stringByExpandingTildeInPath.UTF8String;
   result.fullscreen = self.fullscreen.state == NSControlStateValueOn;
@@ -214,6 +296,43 @@ NSWindow* Window(NSString* title, CGFloat width, CGFloat height, BOOL resize = N
   if (self.migrateSaves.state == NSControlStateValueOn && source != result.storage_directory &&
       std::filesystem::exists(source / "user")) result.copy_user_data_from = source;
   return result;
+}
+- (void)controls:(id)sender {
+  NSWindow* panel = Window(L(@"Управление"), 620, 650);
+  NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(20, 60, 580, 570)];
+  scroll.hasVerticalScroller = YES;
+  NSView* content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 550, 1000)];
+  [content addSubview:Label(L(@"Клавиши: W, Space, Return; мышь: LMB, RMB, MMB. Несколько: Q,I. Изменения сохраняются вместе с настройками."), NSMakeRect(0, 4, 540, 50), 12, YES)];
+  [content addSubview:Label(L(@"Чувствительность мыши"), NSMakeRect(0, 1000, 260, 28), 14)];
+  self.mouseSensitivity = [NSSlider sliderWithValue:result_.mouse_sensitivity minValue:0.1 maxValue:10.0 target:nil action:nil];
+  self.mouseSensitivity.frame = NSMakeRect(270, 1000, 260, 28);
+  self.mouseSensitivity.toolTip = @"0.1–10 (default: 4)";
+  [content setFrameSize:NSMakeSize(550, 1040)];
+  [content addSubview:self.mouseSensitivity];
+  self.bindingFields = [NSMutableDictionary dictionary];
+  NSArray* keys = @[@"a",@"b",@"x",@"y",@"left_trigger",@"right_trigger",@"left_shoulder",@"right_shoulder",@"lstick_up",@"lstick_down",@"lstick_left",@"lstick_right",@"lstick_press",@"rstick_up",@"rstick_down",@"rstick_left",@"rstick_right",@"rstick_press",@"dpad_up",@"dpad_down",@"dpad_left",@"dpad_right",@"back",@"start"];
+  NSArray* names = @[L(@"Кнопка A"),L(@"Кнопка B"),L(@"Кнопка X"),L(@"Кнопка Y"),L(@"Левый триггер (LT)"),L(@"Правый триггер (RT)"),L(@"Левый бампер (LB)"),L(@"Правый бампер (RB)"),L(@"Левый стик: вверх"),L(@"Левый стик: вниз"),L(@"Левый стик: влево"),L(@"Левый стик: вправо"),L(@"Нажатие левого стика"),L(@"Правый стик: вверх"),L(@"Правый стик: вниз"),L(@"Правый стик: влево"),L(@"Правый стик: вправо"),L(@"Нажатие правого стика"),L(@"Крестовина: вверх"),L(@"Крестовина: вниз"),L(@"Крестовина: влево"),L(@"Крестовина: вправо"),L(@"Кнопка Back"),L(@"Кнопка Start")];
+  NSArray* defaults = @[@"Space",@"Backspace",@"L",@"P",@"RMB",@"LMB",@"1",@"3",@"W",@"S",@"A",@"D",@"F",@"Up",@"Down",@"Left",@"Right",@"K",@"Shift+Up",@"Shift+Down",@"Shift+Left",@"Shift+Right",@"Tab",@"Return"];
+  for (NSUInteger i = 0; i < keys.count; ++i) {
+    NSString* key = keys[i];
+    CGFloat y = 950 - i * 38;
+    [content addSubview:Label(names[i], NSMakeRect(0, y, 260, 28), 14)];
+    NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(270, y, 260, 28)];
+    auto found = result_.bindings.find(key.UTF8String);
+    field.stringValue = found == result_.bindings.end() ? defaults[i] : Text(found->second);
+    self.bindingFields[key] = field;
+    [content addSubview:field];
+  }
+  scroll.documentView = content;
+  [panel.contentView addSubview:scroll];
+  [panel.contentView addSubview:Button(L(@"Готово"), NSMakeRect(450, 15, 140, 32), self, @selector(saveControls:))];
+  [self.window beginSheet:panel completionHandler:nil];
+}
+- (void)saveControls:(id)sender {
+  result_.mouse_sensitivity = self.mouseSensitivity.doubleValue;
+  for (NSString* key in self.bindingFields)
+    result_.bindings[key.UTF8String] = self.bindingFields[key].stringValue.UTF8String;
+  [self.window endSheet:[sender window]];
 }
 - (void)advance:(id)sender {
   Settings settings = [self readSettings];
@@ -243,6 +362,18 @@ NSWindow* Window(NSString* title, CGFloat width, CGFloat height, BOOL resize = N
 // https://free60.org/System-Software/Formats/GPD/#flags
 // Hidden rows are built without the secret strings or icon so search and
 // accessibility cannot reveal them either.
+// Use only metadata read from the user's game, with no bundled achievement IDs
+// or achievement text. Some locales mention the title in the condition only.
+static bool IsOriginalAliceAchievement(const rex::system::AchievementInfo& info) {
+  for (const auto* value : {&info.label, &info.description, &info.unachieved_description}) {
+    NSString* normalized = [[Text(*value) stringByReplacingOccurrencesOfString:@"’" withString:@"'"] lowercaseString];
+    if ([normalized containsString:@"american mcgee's alice"]) return true;
+  }
+  return false;
+}
+
+namespace { void ManualUnlockAchievement(uint32_t id); }
+
 static NSArray<NSDictionary*>* AchievementRows(rex::system::AchievementManager& manager,
                                                rex::Runtime* runtime) {
   auto catalog = manager.ListAchievements();
@@ -271,7 +402,7 @@ static NSArray<NSDictionary*>* AchievementRows(rex::system::AchievementManager& 
     if (!icon) icon = [NSImage imageWithSystemSymbolName:unlocked ? @"checkmark.seal.fill" : @"lock.fill"
         accessibilityDescription:unlocked ? L(@"Получено") : L(@"Закрыто")];
     [rows addObject:@{@"title": title, @"description": description, @"state": state,
-        @"unlocked": @(unlocked), @"score": @(info.gamerscore), @"icon": icon ?: [NSImage new]}];
+        @"id": @(info.id), @"manual": @(IsOriginalAliceAchievement(info)), @"unlocked": @(unlocked), @"score": @(info.gamerscore), @"icon": icon ?: [NSImage new]}];
   }
   return rows;
 }
@@ -337,6 +468,7 @@ static NSArray<NSDictionary*>* AchievementRows(rex::system::AchievementManager& 
   self.rows = @[]; self.filtered = @[];
   return self;
 }
+- (void)unlockAchievement:(NSButton*)sender { ManualUnlockAchievement(uint32_t(sender.tag)); }
 - (void)updateRows:(NSArray<NSDictionary*>*)rows {
   self.rows = rows;
   NSUInteger unlocked = 0, earned = 0, total = 0;
@@ -387,6 +519,13 @@ static NSArray<NSDictionary*>* AchievementRows(rex::system::AchievementManager& 
   [cell addSubview:description];
   NSTextField* state = Label(row[@"state"], NSMakeRect(92, 6, column.width - 110, 23), 12, YES);
   state.autoresizingMask = NSViewWidthSizable;
+  if ([row[@"manual"] boolValue] && ![row[@"unlocked"] boolValue]) {
+    state.frame = NSMakeRect(92, 6, column.width - 255, 23);
+    NSButton* unlock = Button(L(@"Разблокировать"), NSMakeRect(column.width - 155, 4, 145, 28), self, @selector(unlockAchievement:));
+    unlock.tag = [row[@"id"] integerValue];
+    unlock.autoresizingMask = NSViewMinXMargin;
+    [cell addSubview:unlock];
+  }
   [cell addSubview:state];
   return cell;
 }
@@ -412,7 +551,7 @@ static NSDictionary* AboutOptions() {
       NSForegroundColorAttributeName: NSColor.labelColor,
       NSParagraphStyleAttributeName: paragraph}];
   return @{NSAboutPanelOptionApplicationName: @"AliceMacnessReturns",
-      NSAboutPanelOptionApplicationVersion: NSBundle.mainBundle.infoDictionary[@"AliceDisplayVersion"] ?: @"0.1.a",
+      NSAboutPanelOptionApplicationVersion: NSBundle.mainBundle.infoDictionary[@"AliceDisplayVersion"] ?: @"0.2.a",
       NSAboutPanelOptionVersion: @"",
       NSAboutPanelOptionCredits: credits};
 }
@@ -443,6 +582,14 @@ bool HasMenuAction(NSMenu* menu, SEL action) {
     if (item.submenu && HasMenuAction(item.submenu, action)) return true;
   }
   return false;
+}
+void ManualUnlockAchievement(uint32_t id) {
+  if (!achievementManager) return;
+  auto info = achievementManager->FindAchievement(id);
+  if (!info || !IsOriginalAliceAchievement(*info) || achievementManager->IsUnlocked(id)) return;
+  achievementManager->UnlockAchievement(id);
+  achievementManager->SaveUnlockState();
+  if (achievementWindow) [achievementWindow updateRows:AchievementRows(*achievementManager, activeRuntime)];
 }
 void RefreshAchievements() {
   if (achievementManager && achievementWindow)
@@ -501,6 +648,7 @@ bool ShowSetupWizard(Settings& settings, const std::string& reason) {
   return controller.accepted;
 }
 void InstallMenus() {
+  InstallGamePresentation();
   if (desktopShuttingDown || installingMenus) return;
   NSMenu* current = NSApp.mainMenu;
   if (menuTarget && installedMainMenu == current &&
@@ -727,7 +875,7 @@ bool RunSelfTests(const std::filesystem::path& directory) {
     require([applicationMenu itemWithTitle:L(@"О AliceMacnessReturns")].action == @selector(about:) &&
         [AboutOptions()[NSAboutPanelOptionApplicationName] isEqual:@"AliceMacnessReturns"], "Standard About panel and project name");
     require([[NSApp.mainMenu itemAtIndex:0].title isEqual:@"Alice: Madness Returns"], "Application menu uses the game title");
-    require([AboutOptions()[NSAboutPanelOptionApplicationVersion] isEqual:@"0.1.a"] &&
+    require([AboutOptions()[NSAboutPanelOptionApplicationVersion] isEqual:@"0.2.a"] &&
         [AboutOptions()[NSAboutPanelOptionVersion] isEqual:@""], "Display alpha version without numeric build suffix");
     require([NSApp.mainMenu indexOfItemWithTitle:@"Правка"] == -1 &&
         [NSApp.mainMenu indexOfItemWithTitle:@"Edit"] == -1, "No Edit menu in either language");
@@ -775,9 +923,11 @@ bool RunSelfTests(const std::filesystem::path& directory) {
     require(LoadSettings(loaded, error), "Reload settings");
     require(loaded.storage_directory == settings.storage_directory && loaded.game_directory == settings.game_directory,
         "Unicode paths must survive serialization");
+    require(!loaded.skip_startup_movies, "Startup movies are enabled by default");
+    loaded.skip_startup_movies = true;
     loaded.mute = true; loaded.notifications = false; loaded.vsync = false;
     require(SaveSettings(loaded, error), "Save toggles");
-    require(LoadSettings(settings, error) && settings.mute && !settings.notifications && !settings.vsync,
+    require(LoadSettings(settings, error) && settings.mute && !settings.notifications && !settings.vsync && settings.skip_startup_movies,
         "Saved toggles must survive restart");
     NSData* before = [NSData dataWithContentsOfFile:Text(config.string())];
     invalid = settings;
@@ -844,10 +994,19 @@ bool RunSelfTests(const std::filesystem::path& directory) {
     manager.UnlockAchievement(2);
     RefreshAchievements();
     require([achievementWindow.rows[1][@"title"] isEqual:@"SECRET TITLE"], "Unlock must reveal Xbox achievement");
+    manager.RegisterAchievement({.id=45, .label="Classic Alice fixture", .description="Synthetic test: American McGee’s Alice", .gamerscore=10, .flags=8});
+    manager.RegisterAchievement({.id=3, .label="Main game fixture", .description="Fixture", .gamerscore=10, .flags=8});
+    require(IsOriginalAliceAchievement({.label="Test American McGee's Alice"}), "Classic Alice title matching");
+    require(IsOriginalAliceAchievement({.unachieved_description="Test AMERICAN MCGEE’S ALICE"}), "Classic Alice condition matching");
+    require(!IsOriginalAliceAchievement({.id=46, .label="Unrelated fixture"}), "IDs alone never enable manual unlock");
+    ManualUnlockAchievement(3);
+    require(!manager.IsUnlocked(3), "Main game achievements cannot be unlocked manually");
+    ManualUnlockAchievement(45);
+    require(manager.IsUnlocked(45), "Classic Alice achievements can be unlocked manually");
     rex::system::AchievementManager reopened;
     reopened.SetUnlockSavePath(directory / "fixture-unlocks.toml");
     reopened.LoadUnlockState();
-    require(reopened.IsUnlocked(1) && reopened.IsUnlocked(2), "Unlocks survive manager restart");
+    require(reopened.IsUnlocked(1) && reopened.IsUnlocked(2) && reopened.IsUnlocked(45), "Unlocks survive manager restart");
     ShowSettings();
     ExportView(preferences.window, directory / "settings.png");
     [preferences.window makeFirstResponder:preferences.gamePath];

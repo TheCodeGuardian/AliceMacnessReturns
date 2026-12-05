@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Stage the launcher and an offline build kit; never package generated game code."""
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-STAGE = ROOT / "build/publication"
+STAGE = Path(os.environ.get("ALICE_PUBLICATION_DIR", str(ROOT / "build/publication"))).resolve()
 APP = STAGE / "packages/AliceMacnessReturns.app"
 KIT = APP / "Contents/Resources/BuildKit"
 
@@ -46,7 +47,10 @@ def licenses(destination):
 
 
 def main():
-    copy(ROOT / "build/launcher/app/alice.app", APP)
+    copy(ROOT / "build/launcher/app/Alice: Madness Returns.app", APP)
+    obsolete_executable = APP / "Contents/MacOS/alice"
+    if obsolete_executable.is_file():
+        obsolete_executable.unlink()  # Obsolete launcher from our previous staging output.
     port_sources(KIT / "project/app")
     copy(ROOT / "build/sdk-install", KIT / "sdk")
     copy(ROOT / ".tools/python/cmake/data/bin/cmake", KIT / "tools/bin/cmake")
@@ -62,7 +66,7 @@ def main():
             if file.is_file():
                 digest.update(str(file.relative_to(KIT)).encode())
                 digest.update(file.read_bytes())
-    (KIT / "revision.txt").write_text("0.1.a-" + digest.hexdigest()[:16] + "\n")
+    (KIT / "revision.txt").write_text("0.2.a-" + digest.hexdigest()[:16] + "\n")
     # Sign nested executables before sealing the outer app. Static archives are
     # linker inputs, not executable code objects and do not receive signatures.
     for file in sorted(KIT.rglob("*")):
